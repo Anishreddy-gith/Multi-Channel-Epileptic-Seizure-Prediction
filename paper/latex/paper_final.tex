@@ -1,0 +1,343 @@
+\documentclass[10pt,conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{placeins}
+\usepackage{float}
+\usepackage{hyperref}
+\hypersetup{pdftitle={Interpretable Failure Analysis for Understanding Patient-Wise CHB-MIT for Seizure Prediction}}
+
+\graphicspath{{../figures/}}
+\setlength{\textfloatsep}{7pt plus 1pt minus 2pt}
+\setlength{\floatsep}{7pt plus 1pt minus 2pt}
+\setlength{\intextsep}{7pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{0pt}
+\renewcommand{\topfraction}{0.96}
+\renewcommand{\dbltopfraction}{0.96}
+\renewcommand{\textfraction}{0.04}
+\renewcommand{\floatpagefraction}{0.86}
+\renewcommand{\dblfloatpagefraction}{0.86}
+\newcommand{\panelimage}[4]{%
+\begin{tabular}{@{}c@{}}
+\includegraphics[width=#1,height=#2,keepaspectratio]{#3}\\[-1pt]
+\footnotesize #4
+\end{tabular}}
+\newcommand{\panelimagecrop}[5]{%
+\begin{tabular}{@{}c@{}}
+\includegraphics[width=#1,height=#2,keepaspectratio,trim=0 0 0 #5,clip]{#3}\\[-1pt]
+\footnotesize #4
+\end{tabular}}
+\newcommand{\panelimagecropbox}[5]{%
+\begin{tabular}{@{}c@{}}
+\includegraphics[width=#1,height=#2,keepaspectratio,trim=#5,clip]{#3}\\[-1pt]
+\footnotesize #4
+\end{tabular}}
+
+\title{Interpretable Failure Analysis for Understanding\\
+Patient-Wise CHB-MIT for Seizure Prediction}
+\author{
+\IEEEauthorblockN{Boppidi Anish Reddy\textsuperscript{*}, Avanika Kademgari\textsuperscript{\dag}, Trupti Kudale\textsuperscript{\ddag}, and Reena Pagare\textsuperscript{\ddag}}
+\IEEEauthorblockA{\textsuperscript{*}Department of Computer Science and Engineering, Mahindra University, Hyderabad, Telangana, India\\
+Email: se23ucse042@mahindrauniversity.edu.in}
+\IEEEauthorblockA{\textsuperscript{\dag}Department of Electronics and Computer Engineering, Mahindra University, Hyderabad, Telangana, India\\
+Email: se24uecm018@mahindrauniversity.edu.in}
+\IEEEauthorblockA{\textsuperscript{\ddag}Department of Computer Science and Engineering, MIT Art, Design and Technology University, Pune, Maharashtra, India\\
+Emails: trupti.kudale@mituniversity.edu.in; reena.pagare@mituniversity.edu.in}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Seizure prediction from scalp electroencephalography (EEG) is easy to overestimate when patient leakage, rare positive labels, overlapping windows, or broad preictal definitions are not inspected. We report a repository-backed, patient-wise study on a frozen CHB-MIT subset and audit leakage controls, label placement, window redundancy, class imbalance, and preictal-horizon choice. The dataset contains 10 patients, 273 EDF recordings, 50 seizures, and 734,796 four-second windows; positives comprise 1.9250\% of windows. EEGNet, an attention model, and a time-limited hybrid EEGNet--Transformer run achieved validation PR-AUC/F1 of 0.0239/0.0366, 0.0258/0.0000, and 0.0238/0.0461, respectively; the hybrid result is incomplete. The label audit found no evidence of mechanical contamination under the implemented checks, but 47.26\% of positive windows occurred more than five minutes before seizure onset. A controlled EEGNet ablation over 10, 7.5, 5, and 3 min preictal horizons did not identify a shorter horizon that improved both validation PR-AUC and F1. Under this protocol, common imbalance remedies, the evaluated architectures, and global horizon shortening did not yield strong window-level discrimination. The contribution is therefore a traceable, bounded negative result rather than a clinical or benchmark claim.
+\end{abstract}
+\begin{IEEEkeywords}
+seizure prediction, scalp EEG, CHB-MIT, patient-wise evaluation, precision-recall area under the curve, label audit
+\end{IEEEkeywords}
+
+\section{Introduction}
+Epileptic seizure prediction seeks to identify a preictal state before clinical seizure onset. Public electroencephalography (EEG) datasets such as the Children's Hospital Boston--Massachusetts Institute of Technology (CHB-MIT) Scalp EEG Database support reproducible benchmarking \cite{physionet_chbmit,goldberger2000physiobank}, but the task is unusually sensitive to experimental design. Patient leakage can inflate performance, overlapping windows reduce the effective number of independent samples, and a broad preictal definition can convert an uncertain physiological transition into a hard binary label \cite{mormann2007seizure,kuhlmann2018seizure}.
+
+This paper contributes a traceable audit trail, not a new architecture. It links a patient-wise result near the positive-class prevalence to explicit checks for split leakage, label placement, overlap redundancy, and preictal-horizon sensitivity. Thus, the contribution is not a claim that CHB-MIT, deep learning, or seizure prediction cannot work. It is an artifact-backed account of why the completed near-prevalence result is scientifically interpretable rather than an unexplained failed benchmark run.
+
+\section{Related Work}
+CHB-MIT seizure-prediction studies vary in window size, preictal horizon, feature representation, seizure prediction horizon, seizure occurrence period, and patient-specific versus patient-independent evaluation \cite{truong2018cnn,dissanayake2021deep,kudale2026review}. Reviews emphasize that clinically meaningful seizure prediction requires temporal warning metrics rather than only window-level classification scores \cite{mormann2007seizure,kuhlmann2018seizure,rasheed2021review}. Compact convolutional models such as EEGNet \cite{lawhern2018eegnet}, convolutional seizure predictors \cite{khan2018focal,daoud2019efficient}, recurrent models \cite{tsiouris2018lstm}, CSP-CNN pipelines \cite{zhang2020cspcnn}, and Transformer-style attention \cite{vaswani2017attention,godoy2022tmct} motivate the evaluated model families.
+
+Patient-independent seizure prediction is especially difficult because EEG morphology and seizure dynamics vary across subjects \cite{dissanayake2021deep}. Class imbalance further complicates interpretation: accuracy and ROC-AUC can be optimistic when positives are rare, whereas PR-AUC is more sensitive to ranking quality in the low-prevalence regime \cite{davis2006relationship,saito2015precision}. Weighted losses, focal loss, and sampling are common responses to imbalance \cite{lin2017focal,buda2018systematic}. These literatures motivate our emphasis on patient-wise splitting, PR-AUC, leakage audits, and conservative claims.
+
+\section{Dataset, Split, and Pipeline}
+The processed subset contains 10 CHB-MIT patients, 273 EDF files, 50 seizure events, and 734,796 windows. The baseline 10 min label definition produced 14,145 positive windows and 720,651 negative windows, giving a positive ratio of 1.9250\%. Table~\ref{tab:dataset} summarizes the dataset and Table~\ref{tab:split} gives the frozen patient-wise split. No patient appears in more than one split, reducing leakage risk from patient-specific EEG characteristics.
+
+\begin{table}[!t]
+\centering
+\caption{Frozen dataset summary under the 10 min preictal definition.}
+\label{tab:dataset}
+\footnotesize
+\begin{tabular}{lr}
+\toprule
+Quantity & Value \\
+\midrule
+Patients / EDF files / seizures & 10 / 273 / 50 \\
+Windows / channels & 734,796 / 18 \\
+Positive / negative windows & 14,145 / 720,651 \\
+Positive prevalence & 1.9250\% \\
+Window / stride & 4 s / 2 s \\
+Preictal / postictal gap & 10 min / 60 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!t]
+\centering
+\caption{Patient-wise split used for all completed experiments.}
+\label{tab:split}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lrrp{0.42\columnwidth}}
+\toprule
+Split & Windows & Positives & Patients \\
+\midrule
+Train & 439,738 & 8,031 & chb03, chb07, chb08, chb09, chb14, chb23 \\
+Validation & 142,231 & 3,359 & chb01, chb05 \\
+Test & 152,827 & 2,755 & chb02, chb10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Each EDF was processed independently and stored as per-EDF shards. Files missing any of the 18 required common EEG channels were skipped. Signals were filtered using a 0.5--40 Hz bandpass filter and a 50 Hz notch filter, segmented into 4 s windows with 2 s stride, and normalized independently per window and channel using z-score normalization. The 50 Hz notch is reported as part of the frozen completed pipeline rather than as an optimized choice; because CHB-MIT is a U.S. dataset where 60 Hz line noise may be relevant, this remains a limitation.
+
+The repository-level design also served a practical purpose: processing one EDF at a time and writing shard files prevented the complete window tensor from being accumulated in memory. Figure~\ref{fig:workflow} maps this path from EDF files to paper artifacts. The workflow is reported because engineering and statistical controls are both needed to interpret the final estimate.
+
+\begin{figure*}[!t]
+\centering
+\begin{tabular}{@{}cc@{}}
+\panelimagecropbox{0.47\textwidth}{0.118\textheight}{pipeline_diagram.pdf}{(a) End-to-end pipeline}{185pt 0 185pt 56pt} &
+\panelimagecropbox{0.47\textwidth}{0.118\textheight}{data_flow_diagram.pdf}{(b) Data flow}{185pt 0 185pt 56pt} \\[3pt]
+\panelimagecropbox{0.47\textwidth}{0.118\textheight}{preprocessing_flowchart.pdf}{(c) Preprocessing flow}{185pt 0 185pt 56pt} &
+\panelimagecropbox{0.47\textwidth}{0.118\textheight}{training_pipeline.pdf}{(d) Training flow}{185pt 0 185pt 56pt}
+\end{tabular}
+\caption{Project workflow figures: (a) end-to-end path from CHB-MIT recordings to paper artifacts, (b) data flow from EDF files to shards, splits, checkpoints, metrics, and tables, (c) preprocessing sequence for channel checks, filtering, windowing, normalization, and sharding, and (d) training sequence for split-aware loading, model selection, optimization, checkpointing, and evaluation.}
+\label{fig:workflow}
+\end{figure*}
+
+\section{Label Generation and Audit}
+The primary binary label rule marks a window positive if it lies within 10 min before seizure onset. Seizure windows and the 60 s postictal exclusion interval are excluded from interictal negatives. The audit found no evidence of mechanical contamination under the implemented checks: no positive windows outside implemented preictal intervals, no positive windows overlapping seizures, no negative windows overlapping implemented preictal intervals, and no negatives in seizure or postictal exclusion regions.
+
+The main concern is scientific label quality, not an observed coding mismatch. Of the 14,145 positive windows, 6,685 were more than 5 min before seizure onset. The median distance from positive-window end to onset was 286 s, and the median shared-overlap segment correlation between neighboring overlapping windows was 0.9895. Thus, early and late preictal windows receive the same label even though they may not represent a homogeneous physiological state. Figure~\ref{fig:dataaudit} visualizes the split, class distribution, distance-to-seizure distribution, and horizon-dependent positive class size.
+
+Table~\ref{tab:auditcontrols} summarizes the audit controls used to make the negative result interpretable. These controls separate implementation risks, such as patient leakage or contaminated intervals, from scientific risks, such as broad preictal labels and redundant overlapping windows.
+
+\begin{table}[!t]
+\centering
+\caption{Audit controls used to interpret the negative result.}
+\label{tab:auditcontrols}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{0.42\columnwidth}p{0.47\columnwidth}}
+\toprule
+Risk & Control in this study \\
+\midrule
+Patient leakage & Split metadata contain disjoint train, validation, and test patients. \\
+Window contamination & Preictal, seizure, postictal, and interictal intervals were checked against labels. \\
+Memory pressure & EDFs were preprocessed and saved as shards rather than merged during preprocessing. \\
+Imbalance optimism & PR-AUC was emphasized over accuracy and ROC-AUC. \\
+Label heterogeneity & Distance-to-seizure and horizon-ablation analyses were performed. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:labelaudit} reports the measured label-audit outcomes. The zero contamination counts indicate that the implemented labels matched the intended interval rules, while the early-preictal and redundancy findings show why correct labels may still be scientifically heterogeneous.
+
+\begin{table}[!t]
+\centering
+\caption{Label-audit and redundancy findings from frozen artifacts.}
+\label{tab:labelaudit}
+\footnotesize
+\begin{tabular}{lr}
+\toprule
+Audit finding & Value \\
+\midrule
+Positive windows outside implemented preictal & 0 \\
+Positive windows overlapping seizure & 0 \\
+Negative windows overlapping implemented preictal & 0 \\
+Positive windows more than 5 min before onset & 6,685 \\
+Fraction of positives more than 5 min before onset & 47.26\% \\
+Median shared-overlap correlation & 0.9895 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\begin{tabular}{@{}ccc@{}}
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{patient_split_diagram.pdf}{(a) Patient split}{36pt} &
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{dataset_statistics_by_patient.pdf}{(b) Windows by patient}{36pt} &
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{positive_negative_distribution.pdf}{(c) Class distribution}{36pt} \\
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{distance_to_seizure_histogram.pdf}{(d) Distance to seizure}{36pt} &
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{positive_class_size_vs_horizon.pdf}{(e) Positives vs. horizon}{36pt} &
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{preictal_horizon_pr_auc.pdf}{(f) PR-AUC vs. horizon}{36pt}
+\end{tabular}
+\caption{Dataset and label audit figures: (a) patient-wise train/validation/test split sizes, (b) window distribution by patient, (c) positive versus negative window distribution, (d) distance-to-seizure distribution for positive windows, (e) positive class size as the preictal horizon changes, and (f) validation PR-AUC across preictal horizons.}
+\label{fig:dataaudit}
+\end{figure*}
+
+\section{Models, Training, and Metrics}
+We evaluated EEGNet, an attention-based EEG model, and a hybrid EEGNet--Transformer. EEGNet has 26,770 parameters, Attention has 13,730, and Hybrid has 295,906. The Hybrid run was time-limited and is reported transparently as incomplete.
+
+The three architectures were chosen to test a progression of model capacity without changing the frozen preprocessing or split. EEGNet provides a compact convolutional baseline for multichannel EEG. The attention model tests whether a lighter attention mechanism can improve discrimination. The hybrid model tests whether convolutional feature extraction plus Transformer-style temporal modeling improves the fixed-window representation. Because all models receive the same 4 s normalized windows, any improvement would indicate that the learned representation, rather than the data pipeline, was the likely source of gain.
+
+Training used seed 42, 25 epochs, batch size 128, AdamW with learning rate 0.0003 and weight decay 0.0001 \cite{loshchilov2019decoupled}, ReduceLROnPlateau scheduling, automatic mixed precision on CUDA, gradient clipping, early stopping, and checkpointing. The imbalance study evaluated weighted cross entropy, focal loss ($\gamma=2.0$), weighted random sampling, weighted cross entropy with threshold optimization, and focal loss with threshold optimization using EEGNet. Weighted cross entropy with threshold optimization was selected by validation PR-AUC with validation F1 as the tie-breaker. This selection rule was frozen before final model comparison.
+
+The primary ranking metric is PR-AUC because positives are rare. ROC-AUC, accuracy, precision, recall, F1, balanced accuracy, Matthews correlation coefficient (MCC), Cohen's kappa, sensitivity, and specificity are also reported in the artifact set. Threshold-dependent metrics were interpreted only after threshold optimization because a small change in threshold can dominate F1 under 1.9250\% prevalence. This paper reports window-level metrics only; it does not estimate seizure-level sensitivity, false alarms per hour, time in warning, or seizure prediction horizon/seizure occurrence period metrics.
+
+Table~\ref{tab:trainconfig} records the fixed training choices used after the data pipeline was frozen. The settings show that the comparison was controlled around model family and imbalance strategy rather than changing preprocessing, split generation, or evaluation logic.
+
+\begin{table}[!t]
+\centering
+\caption{Frozen training configuration. Values are from completed artifacts.}
+\label{tab:trainconfig}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lp{0.61\columnwidth}}
+\toprule
+Component & Setting \\
+\midrule
+Models & EEGNet, Attention, Hybrid EEGNet--Transformer \\
+Optimizer & AdamW, learning rate 0.0003, weight decay 0.0001 \\
+Scheduler & ReduceLROnPlateau \\
+Batch / seed & 128 / 42 \\
+Epochs / workers & 25 / 0 \\
+Precision & CUDA mixed precision \\
+Stability & gradient clipping, early stopping, checkpointing \\
+Imbalance & weighted CE, focal loss, sampler, threshold optimization \\
+Selection rule & validation PR-AUC, then validation F1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Contribution and Evidence}
+The paper's contribution is an audited experimental account, not a claim that the evaluated models are clinically usable. Table~\ref{tab:contribution} separates the main contribution from unsupported interpretations. This distinction is important for seizure prediction because high window-level performance can be obtained from accidental leakage, overly similar overlapping windows, or labels that include seizure-adjacent information not available in a real warning scenario.
+
+Table~\ref{tab:contribution} also clarifies the scope of novelty. The paper contributes a traceable failure-mode analysis: each claim is tied to an artifact-backed check, and claims not supported by the completed experiments are deliberately excluded.
+
+\begin{table}[!t]
+\centering
+\caption{Contribution claims and supporting evidence.}
+\label{tab:contribution}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{0.42\columnwidth}p{0.47\columnwidth}}
+\toprule
+Claim type & Evidence in this paper \\
+\midrule
+Reproducible pipeline & EDF-wise shard generation, fixed split metadata, manifest files, and generated paper artifacts. \\
+Leakage-aware evaluation & Patient-wise train/validation/test split and metadata checks for split separation. \\
+Label-quality audit & Positive, seizure, postictal, and interictal intervals checked against generated labels. \\
+Imbalance analysis & Weighted CE, focal loss, sampling, and threshold optimization compared under the same split. \\
+Horizon ablation & EEGNet rerun with 10, 7.5, 5, and 3 min horizons under controlled settings. \\
+Bounded conclusion & Near-prevalence PR-AUC reported as a negative result, not a clinical claim. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The practical novelty is therefore methodological: the study shows how a plausible seizure-prediction pipeline can remain weak even after common engineering and modeling remedies are applied. This makes the result useful for future work because it identifies what did not explain the bottleneck under the completed protocol: not an obvious leakage bug, not a missing imbalance method, not a simple lack of model capacity, and not merely a too-long global preictal horizon.
+
+This framing is deliberately narrower than a benchmark claim. The work does not argue that CHB-MIT is unsuitable for seizure prediction, nor that deep learning cannot work for seizure prediction. Instead, it shows that a patient-wise, window-level formulation using isolated 4 s raw EEG segments remains difficult even when preprocessing, data leakage, imbalance, and label placement are audited. The novelty lies in reporting the failure mode with enough traceability that another researcher can decide which assumption to test next.
+
+\FloatBarrier
+\section{Results}
+\subsection{Imbalance Study and Model Comparison}
+Weighted cross entropy with threshold optimization achieved validation PR-AUC 0.0239 and validation F1 0.0366 and was selected as the frozen strategy. Completed focal-loss runs had validation PR-AUC 0.0225; threshold optimization altered F1 but did not improve PR-AUC. The weighted-random-sampler run was incomplete and is not treated as a completed comparison.
+
+This result separates ranking from operating-point behavior. Loss weighting and focal loss can change the penalty assigned to the rare class, and threshold optimization can change how many windows are called preictal. However, PR-AUC evaluates whether positives are ranked ahead of negatives across thresholds. The absence of a meaningful PR-AUC gain therefore suggests that the model scores themselves did not strongly separate preictal from interictal windows.
+
+Table~\ref{tab:modelresults} and Fig.~\ref{fig:modeldiag} report the final model comparison and EEGNet diagnostics. None of the evaluated architectures produced validation PR-AUC substantially above the 1.9250\% positive prevalence. Attention achieved the highest validation PR-AUC but had F1 0.0000 at the selected operating point. The incomplete Hybrid run produced the highest listed F1, but its PR-AUC remained near the other models and it cannot support a definitive architecture comparison. The available evidence does not support increased capacity as sufficient under this setup.
+
+\begin{table}[H]
+\centering
+\caption{Final model comparison. Hybrid is included for transparency but was incomplete.}
+\label{tab:modelresults}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{llcccc}
+\toprule
+Model & Status & Val. PR-AUC & Val. F1 & Test PR-AUC & Test F1 \\
+\midrule
+EEGNet & Completed & 0.0239 & 0.0366 & 0.0179 & 0.0258 \\
+Attention & Completed & 0.0258 & 0.0000 & 0.0163 & 0.0000 \\
+Hybrid & Incomplete & 0.0238 & 0.0461 & 0.0181 & 0.0354 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\begin{tabular}{@{}ccc@{}}
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{model_comparison_chart.pdf}{(a) Model comparison}{28pt} &
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{roc_curve_eegnet.png}{(b) EEGNet ROC}{65pt} &
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{pr_curve_eegnet.png}{(c) EEGNet PR curve}{65pt} \\
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{confusion_matrix_eegnet.png}{(d) Confusion matrix}{65pt} &
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{learning_curves_eegnet.png}{(e) Learning curves}{65pt} &
+\panelimagecrop{0.31\textwidth}{0.135\textheight}{validation_curves_eegnet.png}{(f) Validation curves}{65pt}
+\end{tabular}
+\caption{Model and training diagnostics from the completed artifact set: (a) validation PR-AUC and F1 by model, (b) EEGNet ROC curve, (c) EEGNet precision-recall curve, (d) threshold-dependent confusion matrix, (e) training learning curves, and (f) validation curves used to inspect threshold-dependent behavior.}
+\label{fig:modeldiag}
+\end{figure*}
+
+\subsection{Preictal Horizon Ablation}
+Table~\ref{tab:horizon} and Fig.~\ref{fig:horizonf1} report the EEGNet horizon ablation over 10, 7.5, 5, and 3 min. Validation PR-AUC values were 0.0239, 0.0211, 0.0140, and 0.0072. Validation F1 values were 0.0366, 0.0271, 0.0169, and 0.0076. Shorter horizons reduced positive sample count but did not improve both validation PR-AUC and validation F1.
+
+The ablation was designed to test whether early preictal windows were diluting the positive class. If the 10 min horizon were too broad, reducing the horizon might have increased label purity and improved ranking. Instead, both ranking and F1 decreased as the horizon shortened. This suggests a trade-off: shorter horizons may remove heterogeneous early preictal windows, but they also remove many already scarce positive examples. Under this fixed split and model, the loss of positive sample count outweighed any purity gain measured by PR-AUC and F1.
+
+\begin{table}[!t]
+\centering
+\caption{EEGNet preictal horizon ablation.}
+\label{tab:horizon}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{rrrrr}
+\toprule
+Horizon & Positives & Prevalence & Val PR-AUC & Val F1 \\
+\midrule
+10.0 min & 14,145 & 1.9250\% & 0.0239 & 0.0366 \\
+7.5 min & 10,845 & 1.4759\% & 0.0211 & 0.0271 \\
+5.0 min & 7,362 & 1.0019\% & 0.0140 & 0.0169 \\
+3.0 min & 4,422 & 0.6018\% & 0.0072 & 0.0076 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{preictal_horizon_f1.pdf}
+\caption{Validation F1 across preictal horizons. Together with Fig.~\ref{fig:dataaudit}, the ablation shows that global horizon shortening reduced positive class size without improving validation ranking or F1.}
+\label{fig:horizonf1}
+\end{figure}
+
+\section{Discussion}
+The opening claim of this paper is reinforced by the results: the contribution is the audit trail that makes a near-prevalence, patient-wise result interpretable. The data audit found no detected patient, dataset-index, shard-key, or exact-content duplicate across splits. The label audit found no evidence of mechanical contamination under its implemented checks. Therefore, the low PR-AUC cannot be attributed to the specific leakage and label-placement failures tested here. This design choice is consistent with evidence that segment-level or randomized EEG partitions can substantially overstate performance on previously unseen subjects \cite{shafiezadeh2023methodological,brookshire2024leakage}.
+
+The audit does not establish that the labels are physiologically homogeneous. Nearly half of positives occurred more than five minutes before onset, while 4 s windows with 2 s stride share 50\% of samples and had a median shared-segment correlation of 0.9895. The horizon ablation tested one direct response to this concern. Shorter horizons reduced the positive class and lowered both reported validation metrics, so the hypothesis that a simple global shortening would improve discrimination was not supported under this protocol. CHB-MIT-specific evaluation has likewise shown that cross-subject and random-segment protocols can yield materially different estimates, while dataset reviews identify channel availability, continuous-record handling, and labeling conventions as reproducibility-relevant choices \cite{ali2024overlooked,wong2023datasets}.
+
+These findings do not rule out patient-specific prediction, models using longer temporal trajectories, alternative label designs, or clinically evaluated warning systems. They indicate only that, for isolated 4 s windows and this patient-wise split, the evaluated losses, model families, and global horizon changes did not yield strong ranking. Related patient-independent work uses different interventions, including calibration for forecasting \cite{shafiezadeh2024calibration}, hybrid prediction pipelines \cite{halawa2022hybrid}, and leakage-safe generative-discriminative seizure detection with record-wise postprocessing \cite{farooq2026hybrid}. These studies are useful methodological context but are not direct performance comparators because their task definitions, data partitions, input representations, and temporal aggregation differ. Reporting this distinction is the methodological value of the negative result.
+
+\section{Limitations and Future Work}
+\begin{itemize}
+\item The artifact set contains 10 patients and 50 seizures, evaluated with one patient-wise split; leave-one-patient-out, repeated-split, and repeated-seed results are unavailable. Consequently, the results should not be interpreted as a substitute for the stricter held-out-patient validation or calibration protocols used in other patient-independent studies \cite{shafiezadeh2023methodological,shafiezadeh2024calibration,farooq2026hybrid}.
+\item No confidence intervals or formal statistical tests were generated, and all reported metrics are window-level rather than seizure- or alarm-level.
+\item The 4 s/2 s design introduces overlap redundancy; models receive isolated windows rather than longer temporal sequences.
+\item The Hybrid run is incomplete; classical feature-based baselines and alternative normalization or line-noise-filter choices were not evaluated.
+\end{itemize}
+Future studies should add repeated patient-wise validation, uncertainty estimates, seizure-level sensitivity, false alarms per hour, time in warning, patient- or seizure-specific labels, longer context, and classical baselines.
+
+\section{Conclusion}
+This study provides a repository-backed patient-wise CHB-MIT seizure prediction experiment with leakage, label, imbalance, and horizon audits. The measured results do not support claims of strong predictive performance: validation PR-AUC remained close to positive prevalence, and no tested shorter preictal horizon improved both PR-AUC and F1 over the 10 min baseline. The main contribution is an honest negative finding that highlights the importance of label definition, patient-wise evaluation, and clinically meaningful metrics in seizure prediction research.
+
+\FloatBarrier
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+\end{document}
